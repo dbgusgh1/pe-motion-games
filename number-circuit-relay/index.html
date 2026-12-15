@@ -22,6 +22,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 video{position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;opacity:0;pointer-events:none;background:#000}
 video.live{opacity:.55}
 video.mirror{transform:scaleX(-1)}
+video.fit{object-fit:contain}
 canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 button{font:inherit;color:inherit;cursor:pointer;border:0}
 .screen{position:fixed;inset:0;display:none;z-index:10;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));overflow:auto}
@@ -256,7 +257,7 @@ const SLOTS = [
   { x: -1.9, y: 2.0, k: 'low' },  { x: 1.9, y: 2.0, k: 'low' },
   { x: -1.6, y: 0, k: 'foot' },   { x: 1.6, y: 0, k: 'foot' },
 ];
-const DEF = { teams: 4, runners: 5, turn: 20, round: 60, startLevel: 1, vol: 70, diff: 'green', facing: 'user', feet: 1 };
+const DEF = { teams: 4, runners: 5, turn: 20, round: 60, startLevel: 1, vol: 70, diff: 'green', facing: 'user', feet: 1, wide: 1 };
 
 /* =========================================================
    2. 저장 (설정·개인 최고기록) — 실패해도 게임은 돌아감
@@ -335,7 +336,7 @@ const SFX = {
 /* =========================================================
    5. 카메라 + 동작인식 (MediaPipe Pose Landmarker)
    ========================================================= */
-const CAM = { on: false, stream: null, facing: SET.facing, mirror: SET.facing === 'user', deviceId: SET.camId || null };
+const CAM = { wideWas: SET.wide, on: false, stream: null, facing: SET.facing, mirror: SET.facing === 'user', deviceId: SET.camId || null };
 const POSE = { lm: null, gpu: true, fps: 0, ms: 0, times: [], tier: null, lowFps: false, failed: 0 };
 let lastVT = -1, lastTS = 0;
 
@@ -349,7 +350,7 @@ async function startCamera() {
   let want;
   try {
     want = CAM.deviceId ? { deviceId: { exact: CAM.deviceId } } : { facingMode: CAM.facing };
-    CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign(want, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }) });
+    CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign(want, SET.wide ? { width: { ideal: 1280 }, height: { ideal: 960 }, aspectRatio: { ideal: 4 / 3 }, frameRate: { ideal: 30 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }) });
   } catch (e) {
     if (CAM.deviceId && e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) { CAM.deviceId = null; SET.camId = null; return startCamera(); } // 지난번 카메라가 빠졌으면 기본 카메라로
     if (e && e.name === 'NotAllowedError') throw new Error('카메라 권한이 막혀 있어요. 주소창 옆 자물쇠(또는 aA) → 카메라 → 허용으로 바꾼 뒤 새로고침해 주세요.');
@@ -373,6 +374,18 @@ async function startCamera() {
     } catch (e) {}
   }
   CAM.triedSkip = false;
+  if (SET.wide && tr) {
+    // 1) 폰 뒷면이면 초광각 렌즈가 있는지 찾아서 바꾸기 (한 번만)
+    if (!CAM.triedWide && back) {
+      CAM.triedWide = true;
+      try {
+        const uw = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && /ultra ?wide|초광각|0\.5x/i.test(d.label));
+        if (uw && uw.deviceId !== tr.getSettings().deviceId) { CAM.deviceId = uw.deviceId; return startCamera(); }
+      } catch (e) {}
+    }
+    // 2) 카메라가 줌을 지원하면 가장 넓게(최솟값)
+    try { const cap = tr.getCapabilities ? tr.getCapabilities() : null; if (cap && cap.zoom) await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); } catch (e) {}
+  }
   if (tr) { SET.camId = tr.getSettings().deviceId || null; store.set('ncr-set', SET); }
 }
 const NOT_REAL_CAM = /virtual|가상|\bIR\b|infrared|적외선|obs|eshare|manycam|xsplit|snap camera|broadcast|droidcam|iriun|camo/i;
@@ -442,9 +455,11 @@ async function fallbackCPU() {
 
 // 사람 데이터: { pts:[{x,y,v}](화면 px), cx, cy, u(어깨너비 px) }
 let people = [];
+// 카메라 화면을 화면에 맞추는 비율: 넓게 보기면 전체가 다 보이게(contain), 아니면 꽉 채우기(cover)
+function vScale(vw, vh) { return SET.wide ? Math.min(W / vw, H / vh) : Math.max(W / vw, H / vh); }
 function vidSize() { return SIM ? [1280, 720] : [vid.videoWidth || 1280, vid.videoHeight || 720]; }
 function toPx(l, out) {
-  const [vw, vh] = vidSize(), s = Math.max(W / vw, H / vh);
+  const [vw, vh] = vidSize(), s = vScale(vw, vh);
   let x = (W - vw * s) / 2 + l.x * vw * s;
   const y = (H - vh * s) / 2 + l.y * vh * s;
   if (CAM.mirror && !SIM) x = W - x;
@@ -500,7 +515,7 @@ function simBody(cxn, raise, reach) {
   return L;
 }
 function simPeople(now) {
-  const [vw, vh] = vidSize(), s = Math.max(W / vw, H / vh);
+  const [vw, vh] = vidSize(), s = vScale(vw, vh);
   const nx = (SIMP.x - (W - vw * s) / 2) / (vw * s), ny = (SIMP.y - (H - vh * s) / 2) / (vh * s);
   const two = SIM === '2' || G.mode === 'duo';
   const xs = two ? [0.3, 0.7] : [0.5];
@@ -665,6 +680,7 @@ function drawVideo() {
   const live = !SIM && CAM.on;
   if (vid.classList.contains('live') !== live) vid.classList.toggle('live', live);
   if (vid.classList.contains('mirror') !== (live && CAM.mirror)) vid.classList.toggle('mirror', live && CAM.mirror);
+  if (vid.classList.contains('fit') !== !!SET.wide) vid.classList.toggle('fit', !!SET.wide);
   if (!live) {
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d2633'); g.addColorStop(1, '#0e1116');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -1150,6 +1166,7 @@ const FIELDS = [
   ['turn', '한 차례 시간', '바톤터치 주자 1명', 10, 60, 5, v => v + '초'],
   ['round', '한 판 시간', '1인·2인 모드', 30, 180, 15, v => v + '초'],
   ['startLevel', '시작 레벨', '함정은 레벨 3부터', 1, 5, 1, v => 'LV ' + v],
+  ['wide', '카메라 넓게 보기', '화면 위아래를 잘라내지 않고 카메라가 찍는 만큼 다 보여요 (폰 뒷면은 초광각 렌즈를 골라요)', 0, 1, 1, v => v ? '켬' : '끔'],
   ['vol', '효과음 크기', '0이면 소리 끔', 0, 100, 10, v => v + '%'],
   ['feet', '발 표적', '바닥 근처 원을 발로 터치', 0, 1, 1, v => v ? '켬' : '끔'],
 ];
@@ -1164,7 +1181,7 @@ $('#setList').addEventListener('click', e => {
   if (k === 'vol') { audioOn(); tone(660, 0.1, 'sine', 0.5); }
 });
 $('#bSettings').onclick = () => { paintSettings(); show('sSettings'); };
-$('#bSetDone').onclick = () => { store.set('ncr-set', SET); show('sHome'); };
+$('#bSetDone').onclick = () => { store.set('ncr-set', SET); if (CAM.on && !SIM && CAM.wideWas !== SET.wide) { CAM.wideWas = SET.wide; CAM.triedWide = false; startCamera().catch(() => {}); } show('sHome'); };
 let resetArm = 0;
 $('#bResetBest').onclick = e => {
   if (Date.now() - resetArm < 2500) { BEST = {}; store.set('ncr-best', BEST); e.target.textContent = '지웠어요'; resetArm = 0; }
