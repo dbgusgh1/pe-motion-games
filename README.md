@@ -5,7 +5,10 @@
 - `number-circuit-relay/` 숫자 서킷 릴레이
 - `class-pet/` 우리 반 펫 키우기
 - `mole-shuffle/` 두더지 수비 셔플
+- `qr-shot-test/` 폰 카메라 QR 사격 테스트판 (인쇄용 번호표: `qr-shot-test/qr-targets-A4.pdf`)
 
 영상은 저장하거나 전송하지 않고 기기 안에서만 처리합니다.
 
 동작인식: [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) (Apache License 2.0, `mediapipe/LICENSE`). 학교망에서 외부 CDN이 막혀도 돌아가도록 `mediapipe/` 폴더에 같이 넣었고, 없으면 인터넷 CDN에서 받습니다.
+
+QR 인식: [jsQR](https://github.com/cozmo/jsQR) (Apache License 2.0), QR 생성: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). 둘 다 `qr-shot-test/index.html` 안에 들어 있습니다.
