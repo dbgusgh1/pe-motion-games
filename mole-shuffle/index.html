@@ -345,7 +345,7 @@ const SFX = {
 /* =========================================================
    5. 카메라 + 동작인식 (MediaPipe Pose Landmarker)
    ========================================================= */
-const CAM = { on: false, stream: null, facing: SET.facing, mirror: SET.facing === 'user' };
+const CAM = { on: false, stream: null, facing: SET.facing, mirror: SET.facing === 'user', deviceId: SET.camId || null };
 const POSE = { lm: null, gpu: true, fps: 0, ms: 0, times: [], tier: null, lowFps: false, failed: 0 };
 let lastVT = -1, lastTS = 0;
 
@@ -356,10 +356,12 @@ async function startCamera() {
       : '이 브라우저는 카메라를 지원하지 않아요. 크롬이나 사파리로 열어 주세요.');
   }
   if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
+  let want;
   try {
-    const want = CAM.deviceId ? { deviceId: { exact: CAM.deviceId } } : { facingMode: CAM.facing };
+    want = CAM.deviceId ? { deviceId: { exact: CAM.deviceId } } : { facingMode: CAM.facing };
     CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign(want, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }) });
   } catch (e) {
+    if (CAM.deviceId && e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) { CAM.deviceId = null; SET.camId = null; return startCamera(); } // 지난번 카메라가 빠졌으면 기본 카메라로
     if (e && e.name === 'NotAllowedError') throw new Error('카메라 권한이 막혀 있어요. 주소창 옆 자물쇠(또는 aA) → 카메라 → 허용으로 바꾼 뒤 새로고침해 주세요.');
     if (e && e.name === 'NotFoundError') throw new Error('카메라를 찾지 못했어요.');
     throw new Error('카메라를 켜지 못했어요: ' + (e && e.message ? e.message : e));
@@ -371,14 +373,19 @@ async function startCamera() {
   const back = /back|rear|environment|후면/i.test(CAM.label);
   CAM.mirror = CAM.deviceId ? !back : CAM.facing === 'user';
   CAM.on = true; CAMCHK.dark = 0; CAMCHK.wait = 0;
-  // 노트북 얼굴 인식용 적외선(IR) 카메라가 잡히면 화면이 까매요 → 일반 카메라로 자동 전환 (한 번만)
-  if (!CAM.deviceId && /\bIR\b|infrared|적외선/i.test(CAM.label)) {
+  // 화면 공유 프로그램의 가상 카메라(EShare·OBS 등)나 얼굴 인식용 적외선 카메라가 먼저 잡히면 화면이 까매요
+  // → 진짜 카메라로 자동 전환 (한 번만)
+  if (!CAM.triedSkip && NOT_REAL_CAM.test(CAM.label)) {
+    CAM.triedSkip = true;
     try {
-      const other = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && !/\bIR\b|infrared|적외선/i.test(d.label));
+      const other = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && d.label && !NOT_REAL_CAM.test(d.label));
       if (other) { CAM.deviceId = other.deviceId; return startCamera(); }
     } catch (e) {}
   }
+  CAM.triedSkip = false;
+  if (tr) { SET.camId = tr.getSettings().deviceId || null; store.set('mole-set', SET); }
 }
+const NOT_REAL_CAM = /virtual|가상|\bIR\b|infrared|적외선|obs|eshare|manycam|xsplit|snap camera|broadcast|droidcam|iriun|camo/i;
 async function flipCamera() {
   let cams = [];
   try { cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
