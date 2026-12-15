@@ -946,6 +946,9 @@ function step(dt, now) {
     const need = G.players.filter(p => !p.cal).length;
     if (G.mode === 'duo') guide(need ? '두 사람 모두 만세 1초!' : '', '왼쪽 = 초록, 오른쪽 = 보라 · 머리부터 발끝까지 보이게');
     else guide(need ? '만세 1초!' : '', '키를 재서 구멍 높이를 맞춰요 · 머리부터 발끝까지 보이게');
+    // 다리가 화면 밖이면 알려 주기 (카메라가 가까우면 상체만 잡혀요)
+    if (!all && G.players.some((pl, i) => { const p = personFor(i); return !pl.cal && p && !(ok(p, 25) && ok(p, 26) && ok(p, 27) && ok(p, 28)); }))
+      guide('한두 걸음 뒤로!', '발끝까지 화면에 들어와야 다리도 인식돼요 · 카메라에서 3~4m');
     if (all) startCountdown();
     return;
   }
