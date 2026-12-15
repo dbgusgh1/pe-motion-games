@@ -7,6 +7,7 @@
 - `mole-shuffle/` 두더지 수비 셔플
 - `qr-shot-test/` 폰 카메라 QR 사격 테스트판 (인쇄용 번호표: `qr-shot-test/qr-targets-A4.pdf`)
 - `water-battle/` 물총 대작전 3:3 (앉아서 폰·태블릿으로 하는 실시간 팀 대전, 방 코드로 입장)
+- `elemental-sandbox/` Elemental Sandbox 얼음·번개 스킬 효과 놀이터 (원작 [achrefelouafi/LinearAbiltyCastingThreeJS](https://github.com/achrefelouafi/LinearAbiltyCastingThreeJS), MIT, `elemental-sandbox/LICENSE`)
 
 영상은 저장하거나 전송하지 않고 기기 안에서만 처리합니다.
 
