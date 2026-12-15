@@ -320,7 +320,7 @@ function audioOn() {
 function tone(f, d = 0.12, type = 'sine', v = 0.4, delay = 0) {
   if (!AC || SET.vol === 0) return;
   const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t);
+  o.type = type; o.frequency.setValueAtTime(f * (1 + (Math.random() - 0.5) * 0.05), t);  // 같은 소리도 음높이를 살짝씩 달리
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
   o.connect(g); g.connect(MG); o.start(t); o.stop(t + d + 0.03);
 }
@@ -628,7 +628,7 @@ function spawnMole() {
   const h = free[(Math.random() * free.length) | 0];
   const gold = Math.random() < CFG.goldChance;
   h.mole = { t: 0, life: moleLife() * (gold ? 0.8 : 1), gold, hit: false, hitT: 0, cool: 0, by: -1 };
-  SFX.pop();
+  JUICE.dust(h.x, h.y, 4); SFX.pop();
 }
 function spawnSpike() {
   const free = G.holes.filter(h => !h.mole && !h.spike);
@@ -700,14 +700,17 @@ function bonk(h, i) {
   const pts = (m.gold ? CFG.goldPoint : CFG.point) * mult;
   G.score += pts;
   if (m.gold) SFX.gold(); else SFX.bonk(G.combo);
+  { const bx = h.x, by = h.y - h.r * 0.6, c = m.gold ? '#ffd23f' : G.players[i].col;
+    JUICE.sparks(bx, by, c, m.gold ? 22 : 12); JUICE.stars(bx, by - h.r * 0.4, m.gold ? '#ffd23f' : '#ffffff', m.gold ? 8 : 3, 260); JUICE.dust(h.x, h.y, 6);
+    JUICE.shake(m.gold ? 0.4 : 0.18); JUICE.pop('#hScoreV', m.gold ? 1.5 : 1.25); if (m.gold) { JUICE.hitstop(70); JUICE.shock(bx, by, '#ffd23f', 180); } }
   burst(h.x, h.y - h.r * 0.6, m.gold ? '#ffd23f' : G.players[i].col, '+' + pts, m.gold ? 1.3 : 1);
-  if (G.combo === CFG.comboX2 || G.combo === CFG.comboX3) floatText(W / 2, H * 0.3, `콤보 ×${mult}!`, '#ffd23f', 1.3);
-  if (G.lvHits >= CFG.hitsToLevelUp && G.level < CFG.maxLevel) { G.level++; G.lvHits = 0; SFX.up(); bigMsg('LEVEL UP', '#c8ff2e'); }
+  if (G.combo === CFG.comboX2 || G.combo === CFG.comboX3) { floatText(W / 2, H * 0.3, `콤보 ×${mult}!`, '#ffd23f', 1.3); JUICE.edge('#ffd23f'); JUICE.shock(W / 2, H * 0.3, '#ffd23f', 200); JUICE.shake(0.3); JUICE.pop('#hCombo', 1.6); }
+  if (G.lvHits >= CFG.hitsToLevelUp && G.level < CFG.maxLevel) { G.level++; G.lvHits = 0; SFX.up(); bigMsg('LEVEL UP', '#c8ff2e'); JUICE.ribbons(45); JUICE.edge('#c8ff2e', 0.6); JUICE.hitstop(80); JUICE.shake(0.4); }
 }
 function hurt(h, i) {
   G.hearts--; G.hurt++; G.combo = 0; G.guard = CFG.hurtGuard;
   h.spike.t = CFG.spikeWarn + CFG.spikeOn; // 가시는 바로 들어감
-  SFX.hurt(); flash('#ff3b3b'); burst(h.x, h.y - h.r, '#ff3b3b', '♥ −1', 1.3);
+  SFX.hurt(); flash('#ff3b3b'); burst(h.x, h.y - h.r, '#ff3b3b', '♥ −1', 1.3); JUICE.shake(0.6); JUICE.sparks(h.x, h.y - h.r, '#ff3b3b', 20); JUICE.edge('#ff3b3b', 0.7); JUICE.pop('#hHearts', 1.4);
   if (G.hearts <= 0) {
     if (G.mode === 'relay') runnerDone(true);
     else { bigMsg('하트 끝!', '#ff3b3b'); SFX.over(); setTimeout(() => { if (G.active && G.phase === 'play') finishRound(); }, 700); G.phase = 'ending'; }
@@ -870,6 +873,101 @@ function drawStartBox() {
 }
 const easeOut = k => 1 - (1 - k) ** 3;
 
+/* =========================================================
+   손맛(이펙트) — 이 게임만의 방식으로 직접 그린 효과
+   화면 흔들림 · 잠깐 멈춤 · 불꽃 · 별 · 충격파 · 분필 가루 · 손 궤적 · 점수 펀치
+   (그림·소리 모두 코드로 직접 만들어요. 외부 이미지·음원 없음)
+   ========================================================= */
+const JUICE = {
+  P: [], trauma: 0, time: 0, sx: 0, sy: 0, stop: 0, trails: [],
+  cap() { return POSE.tier === 'low' ? 60 : POSE.tier === 'mid' ? 130 : 220; },
+  shake(a) { this.trauma = Math.min(1, this.trauma + a); },
+  hitstop(ms) { this.stop = Math.max(this.stop, ms / 1000); },
+  push(p) { if (this.P.length >= this.cap()) this.P.shift(); p.t = 0; this.P.push(p); },
+  // 튀는 불꽃: 끝이 가늘어지는 짧은 선, 중력으로 떨어짐
+  sparks(x, y, col, n = 14, spd = 460) {
+    if (POSE.tier === 'low') n = Math.ceil(n / 2);
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = spd * (0.45 + Math.random() * 0.75); this.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: 0.35 + Math.random() * 0.3, col, w: 2 + Math.random() * 3 }); }
+  },
+  // 회전하며 날아가는 별
+  stars(x, y, col, n = 6, spd = 300) {
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, v = spd * (0.6 + Math.random() * 0.6); this.push({ k: 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, life: 0.7 + Math.random() * 0.3, col, r: 9 + Math.random() * 9 }); }
+  },
+  // 두 겹 충격파
+  shock(x, y, col, r = 140) { this.push({ k: 'shock', x, y, col, r, life: 0.42 }); this.push({ k: 'shock', x, y, col: '#ffffff', r: r * 0.6, life: 0.3 }); },
+  // 분필 가루(바닥에서 피어오름)
+  dust(x, y, n = 8) { for (let i = 0; i < n; i++) this.push({ k: 'dust', x: x + (Math.random() - 0.5) * 50, y, vx: (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 90, life: 0.6 + Math.random() * 0.4, r: 8 + Math.random() * 12 }); },
+  // 위에서 쏟아지는 리본 조각
+  ribbons(n = 60) {
+    if (POSE.tier === 'low') n = Math.ceil(n / 3);
+    const cols = ['#c8ff2e', '#ffd23f', '#36a3ff', '#ff8fd4', '#22e06b', '#b35cff'];
+    for (let i = 0; i < n; i++) this.push({ k: 'ribbon', x: Math.random() * W, y: -20 - Math.random() * H * 0.3, vx: (Math.random() - 0.5) * 90, vy: 160 + Math.random() * 200, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10, life: 2.4, col: cols[i % cols.length] });
+  },
+  // 화면 가장자리 빛 (좋은 일 = 색, 나쁜 일 = 빨강)
+  edge(col, a = 0.55) { this.push({ k: 'edge', col, a, life: 0.5 }); },
+  pop(sel, s = 1.3) { const el = document.querySelector(sel); if (el && el.animate) el.animate([{ transform: `scale(${s})` }, { transform: 'scale(1)' }], { duration: 200, easing: 'cubic-bezier(.2,1.6,.4,1)' }); },
+  update(dt) {
+    this.time += dt;
+    this.trauma = Math.max(0, this.trauma - 1.5 * dt);
+    const s = this.trauma * this.trauma * Math.min(W, H) * 0.035, f = this.time * 30;
+    const n = (t, k) => { const x = Math.sin(t * 12.9898 + k * 78.233) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
+    this.sx = s ? s * n(f, 1) : 0; this.sy = s ? s * n(f, 2) : 0;
+    if (this.stop > 0) this.stop -= dt;
+  },
+  gameDt(dt) { return this.stop > 0 ? dt * 0.08 : dt; },
+  // 손목 궤적: 최근 위치를 이어 빛나는 꼬리
+  trail(list, colOf) {
+    if (POSE.tier === 'low') return;
+    list.forEach((p, i) => {
+      const tr = this.trails[i] || (this.trails[i] = { a: [], b: [] });
+      [[15, tr.a], [16, tr.b]].forEach(([k, arr]) => {
+        const q = p.pts[k]; if (!q || q.v < 0.5) { arr.length = 0; return; }
+        arr.push(q.x, q.y); if (arr.length > 16) arr.splice(0, 2);
+        if (arr.length < 6) return;
+        ctx.lineCap = 'round'; ctx.strokeStyle = colOf(p);
+        for (let j = 2; j < arr.length; j += 2) { const a = j / arr.length; ctx.globalAlpha = a * 0.55; ctx.lineWidth = Math.max(3, p.u * 0.14) * a; ctx.beginPath(); ctx.moveTo(arr[j - 2], arr[j - 1]); ctx.lineTo(arr[j], arr[j + 1]); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      });
+    });
+    this.trails.length = Math.min(this.trails.length, list.length);
+  },
+  draw(dt) {
+    for (let i = this.P.length - 1; i >= 0; i--) {
+      const p = this.P[i]; p.t += dt; const k = p.t / p.life;
+      if (k >= 1) { this.P.splice(i, 1); continue; }
+      if (p.k === 'spark') {
+        p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        ctx.strokeStyle = p.col; ctx.globalAlpha = 1 - k; ctx.lineWidth = p.w * (1 - k * 0.6); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035); ctx.stroke();
+      } else if (p.k === 'star') {
+        p.vy += 500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3;
+        ctx.fillStyle = p.col; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let j = 0; j < 10; j++) { const a = j / 10 * Math.PI * 2 - Math.PI / 2, r = j % 2 ? p.r * 0.45 : p.r; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      } else if (p.k === 'shock') {
+        const e = 1 - (1 - k) ** 3;
+        ctx.strokeStyle = p.col; ctx.globalAlpha = (1 - k) * 0.9; ctx.lineWidth = 14 * (1 - k) + 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 20 + p.r * e, 0, 7); ctx.stroke();
+      } else if (p.k === 'dust') {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96;
+        ctx.fillStyle = 'rgba(235,225,210,1)'; ctx.globalAlpha = 0.45 * (1 - k);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.6 + k), 0, 7); ctx.fill();
+      } else if (p.k === 'ribbon') {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.abs(Math.sin(p.rot * 1.3)) + 0.2);
+        ctx.fillStyle = p.col; ctx.globalAlpha = k < 0.8 ? 1 : (1 - k) / 0.2; ctx.fillRect(-8, -4, 16, 8); ctx.restore();
+      } else if (p.k === 'edge') {
+        const a = p.a * (1 - k), w = Math.min(W, H) * 0.12;
+        ctx.globalAlpha = a; ctx.fillStyle = p.col;
+        const g1 = ctx.createLinearGradient(0, 0, w, 0); g1.addColorStop(0, p.col); g1.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g1; ctx.fillRect(0, 0, w, H);
+        const g2 = ctx.createLinearGradient(W, 0, W - w, 0); g2.addColorStop(0, p.col); g2.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g2; ctx.fillRect(W - w, 0, w, H);
+      }
+      ctx.globalAlpha = 1;
+    }
+  },
+};
+
 /* HUD (글자가 바뀔 때만 갱신) */
 const hudCache = {};
 function setTxt(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
@@ -920,16 +1018,21 @@ function loop(now) {
   detect(now);
   camCheck(now);
   if (POSE.fps) POSE.lowFps = POSE.fps < 14;
-  if (G.active && !G.paused) step(dt, now);
+  JUICE.update(dt);
+  if (G.active && !G.paused) step(JUICE.gameDt(dt), now);
   if (curScreen === 'sLoad' && LOAD.testing) perfTick(now);
   drawVideo();
+  ctx.save(); ctx.translate(JUICE.sx, JUICE.sy);
   if (G.active && (G.phase === 'play' || G.phase === 'count' || G.phase === 'ending')) drawField(now);
   drawPeople();
+  JUICE.trail(people, p => !G.active ? '#ffffff' : G.mode === 'duo' ? (p.cx < W / 2 ? CFG.colors.p0 : CFG.colors.p1) : CFG.colors.solo);
   if (G.active) {
     if (G.mode === 'relay' && G.phase === 'wait') { drawStartBox(); drawHoldRing(personFor(0), G.players[0].hold / CFG.holdToStart, '#ffd23f', ''); }
     if (G.phase === 'calib') G.players.forEach((pl, i) => drawHoldRing(personFor(i), pl.cal ? 1 : pl.hold / CFG.holdToStart, pl.col, pl.cal ? 'OK' : ''));
   }
   drawFX(dt);
+  JUICE.draw(dt);
+  ctx.restore();
   hud();
 }
 
@@ -954,8 +1057,8 @@ function step(dt, now) {
   }
   if (G.phase === 'count') {
     const before = Math.ceil(G.countdown); G.countdown -= dt; const after = Math.ceil(G.countdown);
-    if (after !== before && after > 0) { bigMsg(String(after), '#fff'); SFX.count(false); }
-    if (G.countdown <= 0) { G.phase = 'play'; G.tipT = 3; bigMsg('시작!', '#c8ff2e'); SFX.count(true); }
+    if (after !== before && after > 0) { bigMsg(String(after), '#fff'); SFX.count(false); JUICE.shock(W / 2, H / 2, '#ffffff', Math.min(W, H) * 0.25); }
+    if (G.countdown <= 0) { G.phase = 'play'; G.tipT = 3; bigMsg('시작!', '#c8ff2e'); SFX.count(true); JUICE.shock(W / 2, H / 2, '#c8ff2e', Math.min(W, H) * 0.5); JUICE.edge('#c8ff2e', 0.4); }
     return;
   }
   if (G.mode === 'relay') { relayStep(dt, now); return; }
@@ -975,7 +1078,7 @@ function playTick(dt) {
 function bestKey() { return G.mode === 'duo' ? 'duo|' + G.diff : 'solo|' + ($('#nameIn').value.trim() || '이름없음') + '|' + G.diff; }
 function finishRound() {
   if (!G.active) return;
-  G.phase = 'over'; G.active = false; SFX.end(); guide('');
+  G.phase = 'over'; G.active = false; SFX.end(); guide(''); JUICE.ribbons(80);
   const k = bestKey(), prev = BEST[k];
   const imp = prev == null ? null : G.score - prev;
   if (prev == null || G.score > prev) { BEST[k] = G.score; store.set('mole-best', BEST); }
@@ -1024,7 +1127,7 @@ function relayStep(dt, now) {
       R.swaps[R.team][R.runner] = swapUsed;
       Object.assign(G, { phase: 'play', score: 0, level: 1, lvHits: 0, hearts: CFG.hearts, combo: 0, guard: 0, spawnT: 0.4, spikeT: 2.5, tipT: 2.5 });
       G.holes.forEach(h => { h.mole = null; h.spike = null; });
-      R.clock = true; guide(''); bigMsg('출발!', '#ffd23f'); SFX.count(true);
+      R.clock = true; guide(''); bigMsg('출발!', '#ffd23f'); SFX.count(true); JUICE.shock(W / 2, H / 2, '#ffd23f', Math.min(W, H) * 0.5); JUICE.edge('#ffd23f', 0.4);
     }
     if (R.clock && R.turnLeft <= 0) runnerDone();
     return;
@@ -1044,7 +1147,7 @@ function runnerDone(byHearts) {
   R.runner++;
   if (R.runner >= SET.runners) { relayTeamFinished(); return; }
   G.phase = 'swap'; R.swapT = 1.0; R.turnLeft = SET.turn; G.players[0] = newPlayer(0);
-  SFX.swap(); bigMsg(byHearts ? '하트 끝! 교대!' : '교대!', '#ffd23f');
+  SFX.swap(); bigMsg(byHearts ? '하트 끝! 교대!' : '교대!', '#ffd23f'); JUICE.shock(W / 2, H / 2, '#ffd23f', Math.min(W, H) * 0.4); JUICE.edge('#ffd23f', 0.5);
 }
 function relayTeamFinished() {
   R.totals[R.team] = R.teamTotal; R.done[R.team] = true; SFX.end();
