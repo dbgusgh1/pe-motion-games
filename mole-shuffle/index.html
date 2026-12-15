@@ -120,6 +120,7 @@ input[type=text]{font:inherit;font-size:18px;min-height:52px;padding:8px 14px;bo
 @media (max-height:560px){.mode .ds,.hide-s{display:none}.btn{min-height:48px}.seg button{min-height:44px}h1{font-size:34px}}
 @media (max-width:640px){.modes{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){#msg span.show{animation-duration:.01s}}
+#camWarn{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:13;max-width:min(92vw,900px);background:#3a0d0d;border:2px solid #ff3b3b;color:#fff;font-weight:800;font-size:clamp(14px,1.8vw,19px);padding:10px 16px;border-radius:14px;text-align:center;pointer-events:none}
 #menuLink{display:none;position:fixed;z-index:11;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));color:#aab4c3;font-weight:800;font-size:16px;text-decoration:none;padding:10px 14px;border:2px solid #2a3240;border-radius:12px;background:#171c24}
 body:has(#sHome.on) #menuLink{display:block}
 </style>
@@ -137,6 +138,7 @@ body:has(#sHome.on) #menuLink{display:block}
 </div>
 <div id="guide"><b id="guideB"></b><small id="guideS"></small></div>
 <div id="msg"><span id="msgT"></span></div>
+<div id="camWarn" hidden></div>
 
 <div class="corner l" id="cornerL" hidden><button class="ico" id="bPause" aria-label="일시정지">II</button></div>
 <div class="corner r" id="cornerR" hidden><button class="ico" id="bFlip" aria-label="카메라 전환">⟲</button></div>
@@ -355,7 +357,8 @@ async function startCamera() {
   }
   if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
   try {
-    CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: CAM.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+    const want = CAM.deviceId ? { deviceId: { exact: CAM.deviceId } } : { facingMode: CAM.facing };
+    CAM.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign(want, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }) });
   } catch (e) {
     if (e && e.name === 'NotAllowedError') throw new Error('카메라 권한이 막혀 있어요. 주소창 옆 자물쇠(또는 aA) → 카메라 → 허용으로 바꾼 뒤 새로고침해 주세요.');
     if (e && e.name === 'NotFoundError') throw new Error('카메라를 찾지 못했어요.');
@@ -363,15 +366,56 @@ async function startCamera() {
   }
   vid.srcObject = CAM.stream;
   await vid.play().catch(() => {});
-  CAM.mirror = CAM.facing === 'user';
-  CAM.on = true;
+  const tr = CAM.stream.getVideoTracks()[0];
+  CAM.label = tr ? tr.label : '';
+  const back = /back|rear|environment|후면/i.test(CAM.label);
+  CAM.mirror = CAM.deviceId ? !back : CAM.facing === 'user';
+  CAM.on = true; CAMCHK.dark = 0; CAMCHK.wait = 0;
+  // 노트북 얼굴 인식용 적외선(IR) 카메라가 잡히면 화면이 까매요 → 일반 카메라로 자동 전환 (한 번만)
+  if (!CAM.deviceId && /\bIR\b|infrared|적외선/i.test(CAM.label)) {
+    try {
+      const other = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && !/\bIR\b|infrared|적외선/i.test(d.label));
+      if (other) { CAM.deviceId = other.deviceId; return startCamera(); }
+    } catch (e) {}
+  }
 }
 async function flipCamera() {
-  CAM.facing = CAM.facing === 'user' ? 'environment' : 'user';
+  let cams = [];
+  try { cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
+  if (cams.length > 1) {
+    const cur = CAM.stream && CAM.stream.getVideoTracks()[0] ? CAM.stream.getVideoTracks()[0].getSettings().deviceId : CAM.deviceId;
+    const k = cams.findIndex(d => d.deviceId === cur);
+    CAM.deviceId = cams[(k + 1) % cams.length].deviceId;
+  } else {
+    CAM.deviceId = null;
+    CAM.facing = CAM.facing === 'user' ? 'environment' : 'user';
+  }
   SET.facing = CAM.facing; store.set('mole-set', SET);
-  try { await startCamera(); toast(CAM.facing === 'user' ? '앞 카메라' : '뒤 카메라'); }
+  try { await startCamera(); toast('카메라 바꿈'); camNote(); }
   catch (e) { toast('카메라 전환 실패'); }
 }
+// 카메라 영상이 까맣게만 들어오는지 1초마다 확인 (작게 줄여 밝기만 재고 바로 버려요, 저장 안 함)
+const CAMCHK = { t: 0, dark: 0, wait: 0, cv: null, cx: null };
+function camCheck(now) {
+  if (SIM || !CAM.on || now - CAMCHK.t < 1000) return;
+  CAMCHK.t = now;
+  let msg = '';
+  if (vid.readyState < 2 || !vid.videoWidth) { CAMCHK.wait++; if (CAMCHK.wait >= 4) msg = '카메라 영상이 아직 안 들어와요. 다른 프로그램(줌·팀즈 등)이 카메라를 쓰고 있으면 닫고 새로고침해 주세요.'; }
+  else {
+    CAMCHK.wait = 0;
+    try {
+      if (!CAMCHK.cv) { CAMCHK.cv = document.createElement('canvas'); CAMCHK.cv.width = 32; CAMCHK.cv.height = 18; CAMCHK.cx = CAMCHK.cv.getContext('2d', { willReadFrequently: true }); }
+      CAMCHK.cx.drawImage(vid, 0, 0, 32, 18);
+      const d = CAMCHK.cx.getImageData(0, 0, 32, 18).data; let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+      const avg = sum / (d.length / 4);
+      CAMCHK.dark = avg < 8 ? CAMCHK.dark + 1 : 0;
+      if (CAMCHK.dark >= 3) msg = '카메라 영상이 까맣게 들어와요. 카메라 가림막이 닫혀 있거나 다른 카메라가 골라져 있을 수 있어요. 오른쪽 위 ⟲ 버튼으로 다른 카메라를 골라 보세요.' + (CAM.label ? ' (지금: ' + CAM.label + ')' : '');
+    } catch (e) {}
+  }
+  const w = $('#camWarn'); if (w.textContent !== msg) w.textContent = msg; w.hidden = !msg;
+}
+function camNote() { if (CAM.label) setTimeout(() => toast(CAM.label.split('(')[0].trim().slice(0, 18) || '카메라'), 400); }
 async function loadModel(say) {
   say('동작인식 프로그램 받는 중…');
   // 1순위: 같은 사이트의 mediapipe 폴더(학교 와이파이가 외부 CDN을 막아도 동작), 2순위: 인터넷 CDN
@@ -867,6 +911,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   detect(now);
+  camCheck(now);
   if (POSE.fps) POSE.lowFps = POSE.fps < 14;
   if (G.active && !G.paused) step(dt, now);
   if (curScreen === 'sLoad' && LOAD.testing) perfTick(now);
