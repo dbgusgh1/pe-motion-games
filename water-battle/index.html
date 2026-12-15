@@ -751,6 +751,7 @@ const CL = {
   lobby: null, waitingGame: false, view: new Map(), me: null,
   proj: [], puddles: [], feed: [], ph: 'lobby', tl: 0, cd: 0, sc: [0, 0], pk: 0,
   seq: 1, mySeqs: new Set(), shake: 0, hurtV: 0, t: 0, sendAcc: 0, server: null,
+  kickX: 0, kickY: 0, lowPulse: 0, hitSeed: 0,
   W: 800, H: 450, dpr: 1, T: 60, mapCv: null, camX: 0, camY: 0, aimPrev: null, supNudge: 0,
   makeCanvas: null, endMsg: null, lastX: 2, lastY: 7, hudAcc: 0,
 };
@@ -760,6 +761,14 @@ const PARTS = [];
 for (let i = 0; i < CONFIG.MAX_PARTICLES; i++) PARTS.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0.1, col: '#fff' });
 const FLOATS = [];
 for (let i = 0; i < 24; i++) FLOATS.push({ on: false, x: 0, y: 0, t: 0, txt: '', col: '#fff', big: false });
+const RINGS = [];
+for (let i = 0; i < 24; i++) RINGS.push({ on: false, x: 0, y: 0, r0: 0, r1: 1, t: 0, max: 0.5, col: '255,255,255', w: 0.06 });
+let _ringIdx = 0;
+// 바닥에 퍼지는 물결 고리
+function ring(x, y, r1, col, dur, w, r0) {
+  const g = RINGS[_ringIdx]; _ringIdx = (_ringIdx + 1) % RINGS.length;
+  g.on = true; g.x = x; g.y = y; g.r0 = r0 || 0.1; g.r1 = r1; g.t = 0; g.max = dur || 0.45; g.col = col || '255,255,255'; g.w = w || 0.06;
+}
 let _partIdx = 0;
 function emit(x, y, n, col, spd, size, up) {
   for (let k = 0; k < n; k++) {
@@ -767,6 +776,17 @@ function emit(x, y, n, col, spd, size, up) {
     const a = Math.random() * Math.PI * 2, s = spd * (0.35 + Math.random() * 0.75);
     p.on = true; p.x = x; p.y = y; p.z = 0.05; p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s * 0.75;
     p.vz = (up || 2.5) * (0.5 + Math.random() * 0.8); p.life = p.max = 0.35 + Math.random() * 0.35;
+    p.size = size * (0.6 + Math.random() * 0.7); p.col = col;
+  }
+}
+// 한 방향으로 튀는 물방울
+function emitDir(x, y, n, col, dx, dy, spd, size, up) {
+  const base = Math.atan2(dy, dx);
+  for (let k = 0; k < n; k++) {
+    const p = PARTS[_partIdx]; _partIdx = (_partIdx + 1) % PARTS.length;
+    const a = base + (Math.random() - 0.5) * 1.5, s = spd * (0.4 + Math.random() * 0.8);
+    p.on = true; p.x = x; p.y = y; p.z = 0.1; p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s * 0.75;
+    p.vz = (up || 2.5) * (0.5 + Math.random() * 0.8); p.life = p.max = 0.3 + Math.random() * 0.35;
     p.size = size * (0.6 + Math.random() * 0.7); p.col = col;
   }
 }
@@ -786,6 +806,7 @@ function stepFx(dt) {
     if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.6; p.vy *= 0.6; }
   }
   for (const f of FLOATS) { if (!f.on) continue; f.t += dt; if (f.t > 0.8) f.on = false; }
+  for (const g of RINGS) { if (!g.on) continue; g.t += dt; if (g.t >= g.max) g.on = false; }
   for (let i = CL.puddles.length - 1; i >= 0; i--) { const d = CL.puddles[i]; d.t += dt; if (d.t > d.max) CL.puddles.splice(i, 1); }
 }
 
@@ -871,6 +892,7 @@ function drawGadget(ctx, r, cls, team, a, sup) {
 function drawChar(ctx, x, y, T, team, cls, a, o) {
   o = o || {};
   const r = PR * T;
+  if (o.kx) x += o.kx * T; if (o.ky) y += o.ky * T;
   ctx.fillStyle = 'rgba(0,50,80,.25)';
   ctx.beginPath(); ctx.ellipse(x, y + r * 0.78, r * 0.95, r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
   if (o.me) {
@@ -896,6 +918,16 @@ function drawChar(ctx, x, y, T, team, cls, a, o) {
       ctx.fillStyle = '#c9f5ff'; ctx.strokeStyle = '#1d2b36'; ctx.lineWidth = r * 0.1;
       ctx.beginPath(); ctx.arc(lx, fy, r * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#1d2b36'; ctx.beginPath(); ctx.arc(lx + Math.cos(a) * r * 0.08, fy + Math.sin(a) * r * 0.06, r * 0.08, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (o.wet > 0.05) { // 젖은 자국: 진한 물빛 + 맺힌 물방울
+    ctx.fillStyle = 'rgba(10,50,110,' + Math.min(0.38, o.wet * 0.4) + ')';
+    ctx.beginPath(); ctx.arc(0, r * 0.08, r * 0.96, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(235,252,255,' + Math.min(0.9, o.wet) + ')';
+    const n = Math.min(4, 1 + Math.floor(o.wet * 4));
+    for (let i = 0; i < n; i++) {
+      const ax = Math.sin(i * 2.4 + 1) * r * 0.55, ay = Math.cos(i * 1.7) * r * 0.45 + r * 0.1;
+      ctx.beginPath(); ctx.ellipse(ax, ay, r * 0.08, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
   if (o.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.85, o.flash * 6) + ')'; ctx.beginPath(); ctx.arc(0, 0, r * 1.02, 0, Math.PI * 2); ctx.fill(); }
@@ -1037,13 +1069,19 @@ function renderGame(ctx) {
   ctx.setTransform(CL.dpr, 0, 0, CL.dpr, 0, 0);
   ctx.fillStyle = '#0b3a5c'; ctx.fillRect(0, 0, W, H);
   ctx.save();
-  ctx.translate(Math.round(-cx + (Math.random() - 0.5) * sh), Math.round(-cy + (Math.random() - 0.5) * sh));
+  ctx.translate(Math.round(-cx + (Math.random() - 0.5) * sh + CL.kickX * T), Math.round(-cy + (Math.random() - 0.5) * sh + CL.kickY * T));
   if (CL.mapCv) ctx.drawImage(CL.mapCv, 0, 0, mw, mh);
   // 물웅덩이
   for (const d of CL.puddles) {
     const a = Math.min(1, (d.max - d.t) / 2) * 0.45;
     ctx.fillStyle = d.team ? 'rgba(255,190,140,' + a + ')' : 'rgba(150,210,255,' + a + ')';
     ctx.beginPath(); ctx.ellipse(d.x * T, d.y * T, d.r * T, d.r * T * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const g of RINGS) {
+    if (!g.on) continue;
+    const k = g.t / g.max, rr2 = (g.r0 + (g.r1 - g.r0) * (1 - (1 - k) * (1 - k))) * T;
+    ctx.strokeStyle = 'rgba(' + g.col + ',' + (0.85 * (1 - k)) + ')'; ctx.lineWidth = Math.max(1.5, g.w * T * (1 - k * 0.6));
+    ctx.beginPath(); ctx.ellipse(g.x * T, g.y * T + PR * T * 0.6, rr2, rr2 * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
   }
   // 회복 물방울
   if (CL.pk) {
@@ -1061,7 +1099,7 @@ function renderGame(ctx) {
   const fs = Math.max(11, Math.round(T * 0.22));
   for (const v of list) {
     const isMe = v.id === CL.myId;
-    drawChar(ctx, v.x * T, v.y * T, T, v.team, v.cls, v.a, { me: isMe, flash: v.flash, squash: v.flash > 0 ? v.flash * 1.2 : 0, shield: v.shield });
+    drawChar(ctx, v.x * T, v.y * T, T, v.team, v.cls, v.a, { me: isMe, flash: v.flash, squash: v.flash > 0 ? v.flash * 1.4 : 0, shield: v.shield, wet: v.wet, kx: v.kx, ky: v.ky });
   }
   for (const v of list) {
     const isMe = v.id === CL.myId, x = v.x * T, y = v.y * T, r = PR * T;
@@ -1102,9 +1140,21 @@ function renderGame(ctx) {
   drawAim(ctx, T);
   ctx.restore();
   // 화면 가장자리
-  if (CL.hurtV > 0) {
-    ctx.strokeStyle = 'rgba(255,60,60,' + Math.min(0.6, CL.hurtV) + ')'; ctx.lineWidth = Math.min(W, H) * 0.06;
+  const low = me && me.alive && me.hp < CLASSES[me.cls].hp * 0.3 ? 0.18 + 0.12 * Math.sin(CL.t * 7) : 0;
+  const hv = Math.max(CL.hurtV, low);
+  if (hv > 0) {
+    const e = Math.min(W, H) * 0.07;
+    ctx.strokeStyle = 'rgba(40,140,255,' + Math.min(0.55, hv) + ')'; ctx.lineWidth = e;
     ctx.strokeRect(0, 0, W, H);
+    if (CL.hurtV > 0.05) { // 화면에 튄 물방울
+      ctx.fillStyle = 'rgba(235,252,255,' + Math.min(0.7, CL.hurtV * 1.2) + ')';
+      for (let i = 0; i < 9; i++) {
+        const sx = ((i * 0.37 + CL.hitSeed) % 1), side = i % 4;
+        const px = side === 0 ? sx * W : side === 1 ? W - e * 0.6 : side === 2 ? sx * W : e * 0.6;
+        const py = side === 0 ? e * 0.6 : side === 1 ? sx * H : side === 2 ? H - e * 0.6 : sx * H;
+        ctx.beginPath(); ctx.arc(px, py, e * (0.25 + (i % 3) * 0.12), 0, Math.PI * 2); ctx.fill();
+      }
+    }
   }
   if (CL.mode === 'game') drawControls(ctx);
 }
@@ -1151,9 +1201,11 @@ const SND = {
         case 'jet': this.noise(0.14, 2200 * p, 800, 0.9, 0.4 * v); break;
         case 'throw': this.tone(420 * p, 900, 0.14, 0.12 * v, 'triangle'); break;
         case 'land': this.noise(0.28, 1300 * p, 180, 0.7, 0.5 * v); break;
-        case 'hit': this.tone(1100 * p, 1500, 0.07, 0.16 * v, 'triangle'); break;
+        case 'hit': this.tone(1100 * p, 1500, 0.07, 0.16 * v, 'triangle'); this.noise(0.16, 2400 * p, 400, 0.9, 0.35 * v); this.tone(220 * p, 90, 0.12, 0.2 * v, 'sine'); break;
+        case 'splash': this.noise(0.18, 1800 * p, 300, 0.8, 0.3 * v); this.tone(200 * p, 100, 0.1, 0.12 * v, 'sine'); break;
         case 'hitme': this.noise(0.22, 900, 200, 0.7, 0.5 * v); this.tone(260, 140, 0.15, 0.12 * v, 'square'); break;
-        case 'ko': this.noise(0.5, 2600, 150, 0.6, 0.6 * v); this.tone(720, 170, 0.4, 0.18 * v, 'sine'); break;
+        case 'ko': this.noise(0.55, 2600, 150, 0.6, 0.65 * v); this.tone(160, 60, 0.35, 0.3 * v, 'sine'); this.tone(720, 170, 0.4, 0.15 * v, 'sine');
+          [0.12, 0.2, 0.3].forEach((d, i) => this.tone(500 + i * 220, 900 + i * 300, 0.06, 0.08 * v, 'sine', d)); break;
         case 'pickup': [0, 0.07, 0.14].forEach((d, i) => this.tone(620 * Math.pow(1.26, i), 640 * Math.pow(1.26, i), 0.13, 0.15, 'triangle', d)); break;
         case 'super': this.noise(0.45, 500, 4200, 0.7, 0.5 * v); this.tone(280, 900, 0.3, 0.13 * v, 'sawtooth'); break;
         case 'beep': this.tone(660, 662, 0.12, 0.18, 'square'); break;
@@ -1300,10 +1352,11 @@ function onMsg(m) {
 
 function startClientGame(m) {
   CL.view.clear(); CL.proj.length = 0; CL.puddles.length = 0; CL.feed.length = 0; CL.mySeqs.clear();
-  for (const p of PARTS) p.on = false; for (const f of FLOATS) f.on = false;
+  for (const p of PARTS) p.on = false; for (const f of FLOATS) f.on = false; for (const g of RINGS) g.on = false;
+  CL.kickX = CL.kickY = 0;
   for (const [id, name, team, cls, bot] of m.R) {
     const sp = SPAWNS[team][0];
-    CL.view.set(id, { id, name, team, cls, bot: !!bot, x: sp[0], y: sp[1], tx: sp[0], ty: sp[1], a: team ? Math.PI : 0, ta: team ? Math.PI : 0, hp: CLASSES[cls].hp, alive: true, shield: false, flash: 0, conn: 1 });
+    CL.view.set(id, { id, name, team, cls, bot: !!bot, wet: 0, kx: 0, ky: 0, x: sp[0], y: sp[1], tx: sp[0], ty: sp[1], a: team ? Math.PI : 0, ta: team ? Math.PI : 0, hp: CLASSES[cls].hp, alive: true, shield: false, flash: 0, conn: 1 });
   }
   const mv = CL.view.get(CL.myId);
   CL.me = { x: mv.x, y: mv.y, a: mv.a, hp: CLASSES[mv.cls].hp, alive: true, shield: true, ammo: CLASSES[mv.cls].ammo, sup: 0, supLock: 0, lastShot: -9, cls: mv.cls, team: mv.team, respN: -1, respLeft: 0 };
@@ -1348,23 +1401,36 @@ function onEvent(e) {
       if (owner === CL.myId && CL.mySeqs.has(seq)) { CL.mySeqs.delete(seq); break; }
       const v = CL.view.get(owner); if (!v) break;
       for (const p of makeShot(type, base, owner, v.team, x, y, a, d)) CL.proj.push(p);
-      v.ta = a; v.a = a;
+      v.ta = a; v.a = a; v.kx = (v.kx || 0) - Math.cos(a) * 0.06; v.ky = (v.ky || 0) - Math.sin(a) * 0.06;
       const S = SHOTS[type];
+      if (!S.ball) emitDir(x + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, S.sup ? 8 : 3, '#eafcff', Math.cos(a), Math.sin(a), 2, 0.05, 1.2);
       SND.play(S.sup ? 'super' : S.ball ? 'throw' : type === 'jet' ? 'jet' : 'shoot', volAt(x, y) * 0.7);
       break;
     }
     case 'h': {
       const [, pid, tid, dmg, aid] = e;
       const i = CL.proj.findIndex(p => p.id === pid);
-      if (i >= 0 && !CL.proj[i].pierce && CL.proj[i].kind !== 'ball') CL.proj.splice(i, 1);
+      const pr = i >= 0 ? CL.proj[i] : null;
+      if (pr && !pr.pierce && pr.kind !== 'ball') CL.proj.splice(i, 1);
       const tv = CL.view.get(tid), av = CL.view.get(aid);
       if (!tv) break;
       const tx = tid === CL.myId ? me.x : tv.x, ty = tid === CL.myId ? me.y : tv.y;
-      tv.flash = 0.14;
-      emit(tx, ty, 7, av ? TEAM_LIGHT[av.team] : '#dff', 2.6, 0.07, 2.2);
-      if (tid === CL.myId) { CL.shake = Math.max(CL.shake, 0.35); CL.hurtV = 0.5; SND.play('hitme'); floatText(tx, ty, '-' + dmg, '#ff7a6a'); }
-      else if (aid === CL.myId) { SND.play('hit'); floatText(tx, ty, String(dmg), '#fff'); CL.shake = Math.max(CL.shake, 0.08); }
-      else floatText(tx, ty, String(dmg), 'rgba(255,255,255,.8)');
+      // 맞은 방향
+      let dx = 0, dy = 0;
+      if (pr && pr.kind !== 'ball') { dx = pr.vx; dy = pr.vy; }
+      else if (pr) { dx = tx - pr.tx; dy = ty - pr.ty; }
+      else if (av) { dx = tx - av.x; dy = ty - av.y; }
+      const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+      const C = CLASSES[tv.cls], heavy = dmg >= 25;
+      tv.flash = 0.14; tv.wet = Math.min(1, (tv.wet || 0) + dmg / C.hp * 1.6 + 0.08);
+      tv.kx = (tv.kx || 0) + dx * (heavy ? 0.2 : 0.1); tv.ky = (tv.ky || 0) + dy * (heavy ? 0.2 : 0.1);
+      const col = av ? TEAM_LIGHT[av.team] : '#dff';
+      emitDir(tx, ty, heavy ? 12 : 7, '#eafcff', dx, dy, heavy ? 4.5 : 3.2, 0.07, 2.4);
+      emit(tx, ty, heavy ? 6 : 3, col, 2.2, 0.08, 2.2);
+      ring(tx, ty, heavy ? 1.1 : 0.75, '255,255,255', 0.4, 0.05);
+      if (tid === CL.myId) { CL.shake = Math.max(CL.shake, heavy ? 0.5 : 0.32); CL.hurtV = 0.6; CL.hitSeed = Math.random(); SND.play('hitme'); floatText(tx, ty, '-' + dmg, '#7fc4ff', heavy); }
+      else if (aid === CL.myId) { SND.play('hit', heavy ? 1 : 0.8); floatText(tx, ty, String(dmg), heavy ? '#ffd23f' : '#fff', heavy); CL.shake = Math.max(CL.shake, heavy ? 0.18 : 0.1); }
+      else { floatText(tx, ty, String(dmg), 'rgba(255,255,255,.8)'); SND.play('splash', volAt(tx, ty) * 0.7); }
       break;
     }
     case 'ko': {
@@ -1372,8 +1438,11 @@ function onEvent(e) {
       const kv = CL.view.get(kid), vv = CL.view.get(vid);
       if (vv) {
         const x = vid === CL.myId ? me.x : vv.x, y = vid === CL.myId ? me.y : vv.y;
-        emit(x, y, 26, TEAM_LIGHT[kv ? kv.team : 1 - vv.team], 4.5, 0.1, 3.5);
-        addPuddle(x, y, 1.0, kv ? kv.team : 1 - vv.team);
+        emit(x, y, 30, TEAM_LIGHT[kv ? kv.team : 1 - vv.team], 5, 0.1, 4);
+        emit(x, y, 14, '#eafcff', 3, 0.07, 5);
+        ring(x, y, 2.2, '255,255,255', 0.6, 0.08); ring(x, y, 1.4, kv && kv.team ? '255,190,140' : '160,215,255', 0.5, 0.07);
+        addPuddle(x, y, 1.15, kv ? kv.team : 1 - vv.team);
+        floatText(x, y - 0.2, '첨벙!', '#eafcff', true);
         vv.alive = false;
         SND.play('ko', vid === CL.myId || kid === CL.myId ? 1 : volAt(x, y));
       }
@@ -1411,7 +1480,10 @@ function tryFire(a, d, sup) {
   const type = sup ? C.sup : C.shot;
   for (const p of makeShot(type, -(seq * 40), CL.myId, me.team, me.x, me.y, a, d)) { p.local = true; CL.proj.push(p); }
   const S = SHOTS[type];
-  emit(me.x + Math.cos(a) * 0.5, me.y + Math.sin(a) * 0.5, sup ? 10 : 3, '#e6fbff', 1.5, 0.05, 1.5);
+  emitDir(me.x + Math.cos(a) * 0.5, me.y + Math.sin(a) * 0.5, sup ? 12 : 4, '#e6fbff', Math.cos(a), Math.sin(a), sup ? 3.5 : 2.2, 0.05, 1.5);
+  const kick = sup ? 0.12 : S.ball ? 0.03 : 0.05;
+  CL.kickX -= Math.cos(a) * kick; CL.kickY -= Math.sin(a) * kick;
+  const mv = CL.view.get(CL.myId); if (mv) { mv.kx = (mv.kx || 0) - Math.cos(a) * 0.07; mv.ky = (mv.ky || 0) - Math.sin(a) * 0.07; }
   SND.play(sup ? 'super' : S.ball ? 'throw' : type === 'jet' ? 'jet' : 'shoot');
   if (sup) CL.shake = Math.max(CL.shake, 0.25);
   netSend({ t: 'f', a: Math.round(a * 1000) / 1000, d: isFinite(d) ? r2(d) : 0, s: sup ? 1 : 0, q: seq });
@@ -1527,8 +1599,21 @@ function clientUpdate(dt) {
   if (CL.sendAcc >= 1 / CONFIG.INPUT_HZ) { CL.sendAcc = 0; netSend({ t: 'st', x: r2(me.x), y: r2(me.y), a: r2(me.a) }); }
   // 다른 사람: 부드럽게 따라가기
   const k = 1 - Math.exp(-dt * 14);
+  const kd = Math.exp(-dt * 16);
+  CL.kickX *= kd; CL.kickY *= kd;
   for (const v of CL.view.values()) {
     v.flash = Math.max(0, v.flash - dt);
+    v.kx = (v.kx || 0) * kd; v.ky = (v.ky || 0) * kd;
+    if (v.wet > 0) {
+      v.wet = Math.max(0, v.wet - dt * 0.22);
+      if (v.alive && Math.random() < dt * v.wet * 7) emit(v.x + (Math.random() - 0.5) * 0.5, v.y + 0.25, 1, '#cdefff', 0.3, 0.045, 0.3);
+    }
+    if (v.alive) { // 물웅덩이 밟으면 물결
+      const mvd = Math.hypot(v.x - (v.px || v.x), v.y - (v.py || v.y));
+      v.rip = (v.rip || 0) - dt;
+      if (mvd > 0.004 && v.rip <= 0) for (const d of CL.puddles) if (Math.hypot(v.x - d.x, (v.y - d.y) / 0.7) < d.r) { ring(v.x, v.y, 0.55, '255,255,255', 0.35, 0.04); v.rip = 0.28; break; }
+      v.px = v.x; v.py = v.y;
+    }
     if (v.id === CL.myId) { v.x = me.x; v.y = me.y; v.a = me.a; v.alive = me.alive; v.shield = me.shield; continue; }
     v.x += (v.tx - v.x) * k; v.y += (v.ty - v.y) * k;
     let da = v.ta - v.a; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; v.a += da * k;
@@ -1540,10 +1625,12 @@ function clientUpdate(dt) {
       if (p.kind === 'ball') {
         emit(p.tx, p.ty, p.big ? 26 : 14, TEAM_LIGHT[p.team], p.big ? 5 : 3.2, 0.09, 3);
         addPuddle(p.tx, p.ty, p.splash * 0.85, p.team); SND.play('land', volAt(p.tx, p.ty));
+        ring(p.tx, p.ty, p.splash, '255,255,255', 0.45, 0.07); ring(p.tx, p.ty, p.splash * 0.6, p.team ? '255,190,140' : '160,215,255', 0.35, 0.06);
         if (p.big && Math.hypot(p.tx - CL.lastX, p.ty - CL.lastY) < 6) CL.shake = Math.max(CL.shake, 0.3);
       } else if (p.end === 'wall') emit(p.x - p.vx * 0.02, p.y - p.vy * 0.02, 3, '#e6fbff', 1.4, 0.05, 1.5);
       CL.proj.splice(i, 1); continue;
     }
+    if ((p.kind === 'jet' || p.kind === 'beam') && Math.random() < dt * (p.kind === 'beam' ? 40 : 14)) emit(p.x, p.y, 1, '#eafcff', 0.4, p.kind === 'beam' ? 0.07 : 0.045, 0.5);
     if (p.kind !== 'ball' && !p.pierce) {
       for (const v of CL.view.values()) {
         if (v.team === p.team || !v.alive) continue;
