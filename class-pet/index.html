@@ -19,7 +19,9 @@
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
   font:500 18px/1.45 "Noto Sans KR",system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-video{position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0}
+video{position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;opacity:0;pointer-events:none;background:#000}
+video.live{opacity:.55}
+video.mirror{transform:scaleX(-1)}
 canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 button,select{font:inherit;color:inherit;cursor:pointer;border:0}
 .screen{position:fixed;inset:0;display:none;z-index:10;padding:max(14px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));overflow:auto}
@@ -799,19 +801,22 @@ function petTick(dt) {
    9. 화면 그리기 (상태를 읽기만 함)
    ========================================================= */
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+// 카메라 화면은 <video>가 캔버스 뒤에서 직접 보여 줘요(희미하게). 캔버스는 그 위에 그림만 그려요.
+// (영상은 화면에 보여 주기만 하고 저장하거나 보내지 않아요)
+let lastPlayTry = 0;
 function drawVideo() {
-  if (SIM || !CAM.on || vid.readyState < 2) {
+  const live = !SIM && CAM.on;
+  if (vid.classList.contains('live') !== live) vid.classList.toggle('live', live);
+  if (vid.classList.contains('mirror') !== (live && CAM.mirror)) vid.classList.toggle('mirror', live && CAM.mirror);
+  if (!live) {
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1d2633'); g.addColorStop(1, '#0e1116');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(0, H * 0.82, W, H * 0.18);
     return;
   }
-  const vw = vid.videoWidth, vh = vid.videoHeight, s = Math.max(W / vw, H / vh);
-  ctx.save();
-  if (CAM.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(vid, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s);
-  ctx.restore();
-  ctx.fillStyle = 'rgba(8,10,14,.42)'; ctx.fillRect(0, 0, W, H);
+  if (vid.paused && performance.now() - lastPlayTry > 1000) { lastPlayTry = performance.now(); vid.play().catch(() => {}); }
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(8,10,14,.22)'; ctx.fillRect(0, 0, W, H);
 }
 function playerOf(p) { if (!G.active) return null; for (let i = 0; i < G.players.length; i++) if (personFor(i) === p) return G.players[i]; return null; }
 function drawPeople() {
