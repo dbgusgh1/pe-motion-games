@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 그림과 소리는 1인용 폴더의 것을 함께 씀 -->
+<base href="../MOSESS_FOR/">
+<title>MOSESS_FOR 2인용</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1030">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MOSESS 2인용">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/app_icon.png">
+<style>
+  html{color-scheme:dark}
+  html,body{margin:0;height:100%;background:#0b1030;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;object-fit:contain;background:#0b1030}
+  video{display:none}
+  /* 로딩 화면: 페이지가 열리자마자 보이고, 그림을 다 불러오면 main.js가 서서히 없앰 */
+  #loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:linear-gradient(#16215e,#3b1c6b);color:#fff;font-family:'Malgun Gothic',sans-serif;transition:opacity .5s}
+  #loading.hide{opacity:0;pointer-events:none}
+  #loading .logo{font-size:min(8vw,100px);font-weight:900;letter-spacing:2px;text-shadow:0 6px 0 #0006}
+  #loading .spin{width:72px;height:72px;border:10px solid #ffffff33;border-top-color:#ffd43b;border-radius:50%;animation:sp 0.9s linear infinite}
+  #loading .msg{font-size:min(5vw,40px);font-weight:700}
+  #loading .bar{width:min(70vw,640px);height:18px;border-radius:9px;background:#ffffff26;overflow:hidden}
+  #loading .bar i{display:block;height:100%;width:0;background:#ffd43b;border-radius:9px;transition:width .2s}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  canvas{touch-action:none}
+  #turn{display:none;position:fixed;left:0;right:0;top:8vh;z-index:5;text-align:center;color:#fff;font:700 20px/1.5 'Malgun Gothic',sans-serif;pointer-events:none}
+  @media (orientation:portrait){#turn{display:block}}
+  #fs{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:6;min-height:44px;padding:0 16px;border:2px solid #ffffff66;border-radius:22px;background:rgba(8,12,40,.5);color:#fff;font:700 15px/1 'Malgun Gothic',sans-serif;opacity:.8;cursor:pointer;touch-action:manipulation}
+  #fs.on{width:44px;padding:0;opacity:.45;font-size:18px}
+  #fs[hidden],#fsTip[hidden]{display:none}
+  #fsTip{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:7;width:min(86vw,560px);padding:14px 18px;border-radius:16px;background:rgba(8,12,40,.95);border:2px solid #ffd43b;color:#fff;font:700 16px/1.5 'Malgun Gothic',sans-serif;word-break:keep-all;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="loading"><div class="logo">MOSESS_FOR 2인용</div><div class="spin"></div><div class="msg" id="loadMsg">게임을 불러오는 중이에요...</div><div class="bar"><i id="loadBar"></i></div></div>
+<canvas id="c"></canvas>
+<div id="turn">휴대폰을 가로로 돌리면 크게 보여요</div>
+<button id="fs" type="button">⛶ 전체화면</button>
+<div id="fsTip" role="status" hidden></div>
+<video id="v" playsinline muted></video>
+<!-- 전체화면 코드는 버튼과 늘 같은 버전이 되도록 이 파일 안에 둠 -->
+<script>
+(() => {
+// 전체화면: 눌러서 켜고 끄는 버튼(휴대폰·태블릿·PC 공통) + F 키
+const root = document.documentElement, btn = document.getElementById('fs'), tip = document.getElementById('fsTip');
+const current = () => document.fullscreenElement || document.webkitFullscreenElement;
+const request = root.requestFullscreen || root.webkitRequestFullscreen;
+const isApp = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone; // 홈 화면 아이콘으로 연 경우
+let tipTimer = 0;
+function showTip(t) { tip.textContent = t; tip.hidden = false; clearTimeout(tipTimer); tipTimer = setTimeout(() => { tip.hidden = true; }, 7000); }
+const isIOS = /iPhone|iPod|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const HELP = isIOS ? '이 기기의 브라우저는 전체화면 버튼을 지원하지 않아요. 사파리에서 공유 버튼 → "홈 화면에 추가"를 누르고, 생긴 아이콘으로 열면 주소창 없이 할 수 있어요.'
+  : '여기서는 전체화면을 켤 수 없어요. 카카오톡 같은 앱 안에서 열었다면 크롬으로 다시 열어 주세요.';
+async function toggleFullscreen() {
+  try {
+    if (current()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (!request) { showTip(HELP); return; }
+    // 어떤 브라우저는 요청을 받고도 아무 답이 없음 → 1.2초 안에 켜지지 않으면 안내를 보여 줌
+    await Promise.race([Promise.resolve(request.call(root, { navigationUI: 'hide' })), new Promise(r => setTimeout(r, 1200))]);
+    if (!current()) await new Promise(r => setTimeout(r, 400));
+    if (!current()) { showTip(HELP); return; }
+    tip.hidden = true;
+  } catch (e) { console.warn('전체화면 실패', e); showTip(HELP); return; }
+  try { await screen.orientation.lock('landscape'); } catch (e) { /* PC나 지원하지 않는 기기는 그대로 */ }
+}
+function paint() { const on = !!current(); btn.textContent = on ? '✕' : '⛶ 전체화면'; btn.classList.toggle('on', on); btn.setAttribute('aria-label', on ? '전체화면 끄기' : '전체화면');
+  // 카메라 구멍 자리까지 쓰겠다고 다시 알림(전체화면으로 바뀔 때 잊는 브라우저가 있음)
+  const vp = document.querySelector('meta[name=viewport]'); vp.content = 'width=device-width,initial-scale=1'; vp.content = 'width=device-width,initial-scale=1,viewport-fit=cover'; }
+btn.addEventListener('pointerdown', e => e.stopPropagation()); // 버튼 뒤의 게임이 같이 눌리지 않게
+btn.addEventListener('click', () => { btn.blur(); toggleFullscreen(); });
+for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, paint);
+paint(); btn.hidden = !!isApp && !current();
+window.toggleFullscreen = toggleFullscreen; // main.js의 F 키에서도 사용
+})();
+</script>
+<!-- 파일을 고치면 v 뒤의 숫자를 모두 바꿀 것: 휴대폰에 남은 옛 파일과 섞이는 것을 막음 -->
+<script type="importmap">
+{ "imports": { "./core.js": "./core.js?v=20261226a", "./music.js": "./music.js?v=20261226a" } }
+</script>
+<script type="module" src="../MOSESS_FOR_2P/two.js?v=3"></script>
+</body>
+</html>
