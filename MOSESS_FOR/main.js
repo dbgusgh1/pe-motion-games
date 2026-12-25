@@ -1,4 +1,4 @@
-import { W, H, ctx, mascot, drawImg, img, imgProgress, sprite, textW, drawHitScreen, rr, text, shadowText, unlockAudio, updateParticles, drawParticles } from './core.js';
+import { W, H, ctx, stage, fitStage, drawWide, mascot, drawImg, img, imgProgress, sprite, textW, drawHitScreen, rr, text, shadowText, unlockAudio, updateParticles, drawParticles } from './core.js';
 import { input, toStage, initCamera, updateHands, enableMouseMode, useCamera, stats, camErrorMessage, setDelegate, cam } from './hand.js';
 import { pose, updatePose, drawSkeleton } from './pose.js';
 import { setBodyMode, updateBody } from './body.js';
@@ -69,7 +69,7 @@ const start = {
       g.save(); rr(g, 220, 1012 - (lines.length - 1) * 38, W - 440, 28 + lines.length * 40, 22); g.fillStyle = 'rgba(120,10,20,.82)'; g.fill(); g.restore();
       lines.forEach((l, i) => text(g, l, W / 2, 1042 - (lines.length - 1) * 38 + i * 40, 32, '#fff', 'center', 800));
     }
-    shadowText(g, 'Enter 키를 누르거나 버튼을 눌러 시작해요 · M 마우스 체험 · T 인식 테스트', W / 2, 1062, 26, '#ffffffcc', 'center', 700);
+    shadowText(g, matchMedia('(pointer: coarse)').matches ? '버튼을 눌러 시작해요' : 'Enter 키를 누르거나 버튼을 눌러 시작해요 · M 마우스 체험 · T 인식 테스트', W / 2, 1062, 26, '#ffffffcc', 'center', 700);
   },
 };
 let mouseClick = null;
@@ -150,12 +150,12 @@ function drawBg(g, t) {
     g.imageSmoothingQuality = 'high';
     const s = Math.max(W / bg.naturalWidth, H / bg.naturalHeight); // 화면을 꽉 채우도록(cover)
     g.save(); g.globalAlpha = scene.bgAlpha ?? 1; // 시작 화면에서는 배경을 옅게
-    g.drawImage(bg, (W - bg.naturalWidth * s) / 2, (H - bg.naturalHeight * s) / 2, bg.naturalWidth * s, bg.naturalHeight * s);
+    drawWide(g, bg, (W - bg.naturalWidth * s) / 2, (H - bg.naturalHeight * s) / 2, bg.naturalWidth * s, bg.naturalHeight * s);
     g.fillStyle = 'rgba(10,15,50,' + dim + ')'; g.fillRect(0, 0, W, H); g.restore();
   }
   if (input.mode === 'camera' && input.video && input.video.readyState >= 2 && scene !== start) {
     // 반투명 거울 영상: 내 모습이 배경에 비쳐요
-    g.save(); g.globalAlpha = scene.videoAlpha ?? (input.bodyMode ? 0.4 : bg ? 0.12 : 0.28); g.translate(W, 0); g.scale(-1, 1); g.drawImage(input.video, 0, 0, W, H); g.restore();
+    g.save(); g.globalAlpha = scene.videoAlpha ?? (input.bodyMode ? 0.4 : bg ? 0.12 : 0.28); g.translate(W, 0); g.scale(-1, 1); drawWide(g, input.video, 0, 0, W, H); g.restore();
   }
   if (bg) return; // 배경 그림이 있으면 별 장식은 생략
   g.fillStyle = 'rgba(255,255,255,.35)';
@@ -317,7 +317,7 @@ function frame(now) {
     updateHands(now); updatePose(now); updateBody(now); p1 = performance.now(); updatePair(); updateBackGesture(dt);
     document.body.style.cursor = scene === start ? 'default' : 'none'; // 시작 화면에서만 마우스 커서 표시
     scene.update(dt); updateParticles(dt); p2 = performance.now();
-    const t = now / 1000;
+    const t = now / 1000; fitStage();
     drawBg(ctx, t); scene.draw(ctx, t); drawParticles(ctx); drawBodyOverlay(ctx); drawBackGesture(ctx); drawModeBadge(ctx, dt); drawCursors(ctx); drawHitScreen(ctx, dt); drawPerf(ctx); p3 = performance.now();
   } catch (e) { console.error(e); }
   perfRecord(now, raw, p1 - p0, p2 - p1, p3 - p2);

@@ -5,13 +5,16 @@
 <title>MOSESS_FOR - 손으로 노는 게임 월드</title>
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1030">
+<link rel="manifest" href="app.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MOSESS_FOR">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="assets/app_icon.png">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  html{color-scheme:dark}
+  html,body{margin:0;height:100%;background:#0b1030;overflow:hidden}
   canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;object-fit:contain;background:#0b1030}
   video{display:none}
   /* 로딩 화면: 페이지가 열리자마자 보이고, 그림을 다 불러오면 main.js가 서서히 없앰 */
@@ -27,6 +30,7 @@
   #turn{display:none;position:fixed;left:0;right:0;top:8vh;z-index:5;text-align:center;color:#fff;font:700 20px/1.5 'Malgun Gothic',sans-serif;pointer-events:none}
   @media (orientation:portrait){#turn{display:block}}
   #fs{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:6;min-height:44px;padding:0 16px;border:2px solid #ffffff66;border-radius:22px;background:rgba(8,12,40,.5);color:#fff;font:700 15px/1 'Malgun Gothic',sans-serif;opacity:.8;cursor:pointer;touch-action:manipulation}
+  #fs.on{width:44px;padding:0;opacity:.45;font-size:18px}
   #fs[hidden],#fsTip[hidden]{display:none}
   #fsTip{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:7;width:min(86vw,560px);padding:14px 18px;border-radius:16px;background:rgba(8,12,40,.95);border:2px solid #ffd43b;color:#fff;font:700 16px/1.5 'Malgun Gothic',sans-serif;word-break:keep-all;pointer-events:none}
 </style>
@@ -63,7 +67,9 @@ async function toggleFullscreen() {
   } catch (e) { console.warn('전체화면 실패', e); showTip(HELP); return; }
   try { await screen.orientation.lock('landscape'); } catch (e) { /* PC나 지원하지 않는 기기는 그대로 */ }
 }
-function paint() { btn.textContent = current() ? '전체화면 끄기' : '⛶ 전체화면'; }
+function paint() { const on = !!current(); btn.textContent = on ? '✕' : '⛶ 전체화면'; btn.classList.toggle('on', on); btn.setAttribute('aria-label', on ? '전체화면 끄기' : '전체화면');
+  // 카메라 구멍 자리까지 쓰겠다고 다시 알림(전체화면으로 바뀔 때 잊는 브라우저가 있음)
+  const vp = document.querySelector('meta[name=viewport]'); vp.content = 'width=device-width,initial-scale=1'; vp.content = 'width=device-width,initial-scale=1,viewport-fit=cover'; }
 btn.addEventListener('pointerdown', e => e.stopPropagation()); // 버튼 뒤의 게임이 같이 눌리지 않게
 btn.addEventListener('click', () => { btn.blur(); toggleFullscreen(); });
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, paint);
@@ -74,26 +80,26 @@ window.toggleFullscreen = toggleFullscreen; // main.js의 F 키에서도 사용
 <!-- 파일을 고치면 v 뒤의 숫자를 모두 바꿀 것: 휴대폰에 남은 옛 파일과 섞이는 것을 막음 -->
 <script type="importmap">
 { "imports": {
-  "./body.js": "./body.js?v=20261225b",
-  "./body2.js": "./body2.js?v=20261225b",
-  "./brain.js": "./brain.js?v=20261225b",
-  "./brain2.js": "./brain2.js?v=20261225b",
-  "./core.js": "./core.js?v=20261225b",
-  "./hand.js": "./hand.js?v=20261225b",
-  "./hub.js": "./hub.js?v=20261225b",
-  "./math.js": "./math.js?v=20261225b",
-  "./modes.js": "./modes.js?v=20261225b",
-  "./music.js": "./music.js?v=20261225b",
-  "./pose.js": "./pose.js?v=20261225b",
-  "./reflex.js": "./reflex.js?v=20261225b",
-  "./reflex2.js": "./reflex2.js?v=20261225b",
-  "./scores.js": "./scores.js?v=20261225b",
-  "./testscene.js": "./testscene.js?v=20261225b",
-  "./touch.js": "./touch.js?v=20261225b",
-  "./ui.js": "./ui.js?v=20261225b",
-  "./workout.js": "./workout.js?v=20261225b"
+  "./body.js": "./body.js?v=20261226a",
+  "./body2.js": "./body2.js?v=20261226a",
+  "./brain.js": "./brain.js?v=20261226a",
+  "./brain2.js": "./brain2.js?v=20261226a",
+  "./core.js": "./core.js?v=20261226a",
+  "./hand.js": "./hand.js?v=20261226a",
+  "./hub.js": "./hub.js?v=20261226a",
+  "./math.js": "./math.js?v=20261226a",
+  "./modes.js": "./modes.js?v=20261226a",
+  "./music.js": "./music.js?v=20261226a",
+  "./pose.js": "./pose.js?v=20261226a",
+  "./reflex.js": "./reflex.js?v=20261226a",
+  "./reflex2.js": "./reflex2.js?v=20261226a",
+  "./scores.js": "./scores.js?v=20261226a",
+  "./testscene.js": "./testscene.js?v=20261226a",
+  "./touch.js": "./touch.js?v=20261226a",
+  "./ui.js": "./ui.js?v=20261226a",
+  "./workout.js": "./workout.js?v=20261226a"
 } }
 </script>
-<script type="module" src="main.js?v=20261225b"></script>
+<script type="module" src="main.js?v=20261226a"></script>
 </body>
 </html>

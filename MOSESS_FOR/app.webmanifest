@@ -1,0 +1,22 @@
+{
+ "name": "MOSESS_FOR",
+ "short_name": "MOSESS_FOR",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#0b1030",
+ "theme_color": "#0b1030",
+ "icons": [
+  {
+   "src": "assets/app_icon_192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/app_icon_512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

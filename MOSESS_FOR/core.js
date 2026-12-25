@@ -2,7 +2,31 @@
 export const W = 1920, H = 1080;
 export const canvas = document.getElementById('c');
 export const ctx = canvas.getContext('2d');
-canvas.width = W; canvas.height = H;
+// 화면 채우기: 게임은 늘 1920×1080 안에서 진행하고, 화면이 더 길거나 높으면 둘레(mx, my)만큼 도화지를 넓혀 배경을 이어 그림
+export const stage = { mx: 0, my: 0 };
+export function fitStage() {
+  const r = innerWidth / Math.max(1, innerHeight); let mx = 0, my = 0;
+  if (r > W / H) mx = Math.min(460, Math.round((H * r - W) / 2)); else if (r >= 1.2) my = Math.round((W / r - H) / 2); // 세로로 든 휴대폰은 채우지 않음
+  if (canvas.width !== W + mx * 2 || canvas.height !== H + my * 2) { canvas.width = W + mx * 2; canvas.height = H + my * 2; }
+  stage.mx = mx; stage.my = my; ctx.setTransform(1, 0, 0, 1, mx, my);
+}
+fitStage();
+// 화면 전체를 덮는 색(피격 번쩍임·어둡게 깔기 등)은 넓힌 부분까지 덮음
+const fillRect0 = ctx.fillRect.bind(ctx);
+ctx.fillRect = (x, y, w, h) => {
+  if (x <= 0 && x + w >= W) { x -= stage.mx; w += stage.mx * 2; }
+  if (y <= 0 && y + h >= H) { y -= stage.my; h += stage.my * 2; }
+  fillRect0(x, y, w, h);
+};
+// 배경을 원래 자리에 그리고, 넓힌 둘레는 거울처럼 뒤집어 이어 붙임(이음매가 보이지 않음)
+export function drawWide(g, im, x, y, w, h) {
+  const { mx, my } = stage;
+  for (const sx of mx ? [0, -1, 1] : [0]) for (const sy of my ? [0, -1, 1] : [0]) {
+    g.save(); if (sx) { g.translate(sx < 0 ? 0 : W * 2, 0); g.scale(-1, 1); } if (sy) { g.translate(0, sy < 0 ? 0 : H * 2); g.scale(1, -1); }
+    if (sx || sy) { g.beginPath(); g.rect(sx ? (sx < 0 ? 0 : W - mx) : 0, sy ? (sy < 0 ? 0 : H - my) : 0, sx ? mx : W, sy ? my : H); g.clip(); }
+    g.drawImage(im, x, y, w, h); g.restore();
+  }
+}
 
 // ---------- 효과음 (WebAudio 합성, 파일 불필요) ----------
 let ac = null;
@@ -298,7 +322,7 @@ export function drawHitScreen(g, dt) {
   hitT = Math.max(0, hitT - dt);
   const i = img('fx_damaged'); if (!i) return;
   const hold = 0.2, a = hitT > HIT_DUR - hold ? 1 : Math.max(0, hitT / (HIT_DUR - hold));
-  g.save(); g.globalAlpha = a; g.drawImage(i, 0, 0, W, H); g.restore();
+  g.save(); g.globalAlpha = a; g.drawImage(i, -stage.mx, -stage.my, W + stage.mx * 2, H + stage.my * 2); g.restore();
 }
 // 중심 기준으로 높이 h에 맞춰 이미지 그리기. 없으면 false
 export function drawImg(g, name, cx, cy, h) {
