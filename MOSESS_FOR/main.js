@@ -1,5 +1,4 @@
 import { W, H, ctx, mascot, drawImg, img, imgProgress, sprite, textW, drawHitScreen, rr, text, shadowText, unlockAudio, updateParticles, drawParticles } from './core.js';
-import { toggleFullscreen } from './fullscreen.js';
 import { input, toStage, initCamera, updateHands, enableMouseMode, useCamera, stats, camErrorMessage, setDelegate, cam } from './hand.js';
 import { pose, updatePose, drawSkeleton } from './pose.js';
 import { setBodyMode, updateBody } from './body.js';
@@ -225,7 +224,7 @@ function drawCursors(g) {
 window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const key = /^Key/.test(e.code) ? e.code[3].toLowerCase() : String(e.key).toLowerCase(); // 한글 입력 상태(ㄹ, ㅡ …)에서도 같은 자리 키로 동작
-  if (key === 'f' && !e.repeat) toggleFullscreen();
+  if (key === 'f' && !e.repeat) window.toggleFullscreen();
   if (e.key === 'Escape' && scene !== menu && scene !== start) app.go('menu');
   const onStart = scene === start; // 시작 화면에서는 버튼으로 고름
   if (onStart && !start.loading) { // 마우스 없이도 시작할 수 있게: Enter/Space = 시작하기, M = 마우스 체험
