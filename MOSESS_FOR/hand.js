@@ -14,7 +14,8 @@ export const cam = { label: '', w: 0, h: 0, devices: [], idx: -1, delegate: save
 const IR_RE = /\b(ir|infrared|depth)\b|적외선|virtual|obs|snap camera/i; // 적외선·가상 카메라는 사람을 못 읽으니 피함
 export function camErrorMessage(e) { // 카메라 오류를 쉬운 말로
   const n = (e && e.name) || '';
-  if (n === 'NotAllowedError' || n === 'SecurityError') return '카메라 사용이 막혀 있어요. Windows 설정 → 개인 정보 및 보안 → 카메라에서 "카메라 액세스"와 "데스크톱 앱이 카메라에 액세스하도록 허용"을 켜 주세요.';
+  if (n === 'NotAllowedError' || n === 'SecurityError') { if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return '카메라 사용이 막혀 있어요. 크롬이나 사파리로 열고, 주소창 옆 설정에서 카메라를 허용한 뒤 새로고침해 주세요.';
+    return '카메라 사용이 막혀 있어요. Windows 설정 → 개인 정보 및 보안 → 카메라에서 "카메라 액세스"와 "데스크톱 앱이 카메라에 액세스하도록 허용"을 켜 주세요.'; }
   if (n === 'NotReadableError' || n === 'AbortError' || n === 'TrackStartError') return '카메라를 다른 프로그램(줌·카톡·브라우저 탭 등)이 쓰고 있거나 켤 수 없어요. 그 프로그램을 끄고 다시 시작해 주세요.';
   if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return '카메라를 찾지 못했어요. 웹캠 연결을 확인해 주세요.';
   return '카메라를 열 수 없어요: ' + ((e && e.message) || e);
@@ -86,8 +87,10 @@ export async function setDelegate(delegate) {
 
 // ---------- 마우스 대체 입력 (카메라 없이 테스트/시연용) ----------
 const mouse = { x: W / 2, y: H / 2, down: false, tap: false }; // tap: 아주 짧은 클릭도 한 프레임은 '누름'으로 보이게 남겨 둠
-canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H; });
-canvas.addEventListener('pointerdown', e => { const r = canvas.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H; mouse.down = true; mouse.tap = true; });
+// 화면 비율이 16:9가 아니면(휴대폰·태블릿) 그림 둘레에 여백이 생기므로, 여백을 빼고 게임 좌표로 바꿈
+export function toStage(e) { const r = canvas.getBoundingClientRect(), k = Math.min(r.width / W, r.height / H); return { x: (e.clientX - r.left - (r.width - W * k) / 2) / k, y: (e.clientY - r.top - (r.height - H * k) / 2) / k }; }
+canvas.addEventListener('pointermove', e => { const q = toStage(e); mouse.x = q.x; mouse.y = q.y; });
+canvas.addEventListener('pointerdown', e => { const q = toStage(e); mouse.x = q.x; mouse.y = q.y; mouse.down = true; mouse.tap = true; });
 window.addEventListener('pointerup', () => { mouse.down = false; });
 export function enableMouseMode() { input.mode = 'mouse'; input.hands = []; input.status = '마우스 모드 (클릭 = 잡기)'; }
 // 카메라 모드로 (처음이면 카메라와 모델을 켜고, 이미 켜져 있으면 바로 전환)

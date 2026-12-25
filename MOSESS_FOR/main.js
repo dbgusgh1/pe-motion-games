@@ -1,5 +1,5 @@
 import { W, H, ctx, mascot, drawImg, img, imgProgress, sprite, textW, drawHitScreen, rr, text, shadowText, unlockAudio, updateParticles, drawParticles } from './core.js';
-import { input, initCamera, updateHands, enableMouseMode, useCamera, stats, camErrorMessage, setDelegate, cam } from './hand.js';
+import { input, toStage, initCamera, updateHands, enableMouseMode, useCamera, stats, camErrorMessage, setDelegate, cam } from './hand.js';
 import { pose, updatePose, drawSkeleton } from './pose.js';
 import { setBodyMode, updateBody } from './body.js';
 import { Music } from './music.js';
@@ -74,8 +74,7 @@ const start = {
 };
 let mouseClick = null;
 document.addEventListener('pointerdown', e => {
-  const r = ctx.canvas.getBoundingClientRect();
-  mouseClick = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  mouseClick = toStage(e);
 });
 
 // ───── 메인 메뉴 ─────

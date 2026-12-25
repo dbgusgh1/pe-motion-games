@@ -18,11 +18,15 @@
   #loading .bar{width:min(70vw,640px);height:18px;border-radius:9px;background:#ffffff26;overflow:hidden}
   #loading .bar i{display:block;height:100%;width:0;background:#ffd43b;border-radius:9px;transition:width .2s}
   @keyframes sp{to{transform:rotate(360deg)}}
+  canvas{touch-action:none}
+  #turn{display:none;position:fixed;left:0;right:0;top:8vh;z-index:5;text-align:center;color:#fff;font:700 20px/1.5 'Malgun Gothic',sans-serif;pointer-events:none}
+  @media (orientation:portrait){#turn{display:block}}
 </style>
 </head>
 <body>
 <div id="loading"><div class="logo">MOSESS_FOR</div><div class="spin"></div><div class="msg" id="loadMsg">게임을 불러오는 중이에요...</div><div class="bar"><i id="loadBar"></i></div></div>
 <canvas id="c"></canvas>
+<div id="turn">휴대폰을 가로로 돌리면 크게 보여요</div>
 <video id="v" playsinline muted></video>
 <script type="module" src="main.js"></script>
 </body>
