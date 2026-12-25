@@ -1,4 +1,5 @@
 import { W, H, ctx, mascot, drawImg, img, imgProgress, sprite, textW, drawHitScreen, rr, text, shadowText, unlockAudio, updateParticles, drawParticles } from './core.js';
+import { toggleFullscreen } from './fullscreen.js';
 import { input, toStage, initCamera, updateHands, enableMouseMode, useCamera, stats, camErrorMessage, setDelegate, cam } from './hand.js';
 import { pose, updatePose, drawSkeleton } from './pose.js';
 import { setBodyMode, updateBody } from './body.js';
@@ -170,12 +171,6 @@ function drawBodyOverlay(g) {
   g.save(); g.globalAlpha = 0.9; g.fillStyle = 'rgba(255,214,64,.35)'; g.beginPath(); g.arc(b.x, H - 60, 50, 0, 7); g.fill();
   g.strokeStyle = '#ffd43b'; g.lineWidth = 6; g.stroke(); text(g, '나', b.x, H - 58, 44, '#fff', 'center'); g.restore();
 }
-// 모든 화면 오른쪽 아래에 항상: F 키로 전체화면 (작고 반투명). 전체화면일 때는 '끄기'로 바뀜
-function drawFullscreenHint(g) {
-  const label = document.fullscreenElement ? 'F  전체화면 끄기' : 'F  전체화면', w = textW(g, label, 22, 700) + 34;
-  g.save(); rr(g, W - w - 20, H - 48, w, 34, 17); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill();
-  text(g, label, W - 20 - w / 2, H - 31, 22, 'rgba(255,255,255,.72)', 'center', 700); g.restore();
-}
 // 터치형 게임(별 잡기·두더지·빛 터치 등)의 손 표시: 닌자의 '기본 오라'처럼 흰 빛 덩어리 + 지나간 길에 남는 잔상
 const CUR_TRAIL = new Map();
 function drawAuraCursors(g) {
@@ -228,20 +223,22 @@ function drawCursors(g) {
 
 // ───── 키보드: F 전체화면 / Esc 메뉴 / M 마우스 모드 ─────
 window.addEventListener('keydown', e => {
-  if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = /^Key/.test(e.code) ? e.code[3].toLowerCase() : String(e.key).toLowerCase(); // 한글 입력 상태(ㄹ, ㅡ …)에서도 같은 자리 키로 동작
+  if (key === 'f' && !e.repeat) toggleFullscreen();
   if (e.key === 'Escape' && scene !== menu && scene !== start) app.go('menu');
   const onStart = scene === start; // 시작 화면에서는 버튼으로 고름
   if (onStart && !start.loading) { // 마우스 없이도 시작할 수 있게: Enter/Space = 시작하기, M = 마우스 체험
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start.begin(true, true); }
-    else if (e.key === 't' || e.key === 'T') start.begin(true, true, 'test'); // 인식 테스트
-    else if (e.key === 'm' || e.key === 'M') start.begin(false);
+    else if (key === 't') start.begin(true, true, 'test'); // 인식 테스트
+    else if (key === 'm') start.begin(false);
   }
   const camErr = (err) => console.error('카메라를 켤 수 없어요', err);
-  if (!onStart && (e.key === 'm' || e.key === 'M')) { setBodyMode(false); enableMouseMode(); }                                    // 마우스 모드
-  if (!onStart && (e.key === 'c' || e.key === 'C')) useCamera(video).then(() => setBodyMode(false)).catch(camErr);                 // 카메라(손 인식) 모드
-  if (!onStart && (e.key === 'b' || e.key === 'B')) { if (input.bodyMode) setBodyMode(false); else useCamera(video).then(() => setBodyMode(true)).catch(camErr); } // 전신 모드
-  if (e.key === 'n' || e.key === 'N') Music.toggle();
-  if ((e.key === 'g' || e.key === 'G') && input.mode === 'camera') setDelegate(cam.delegate === 'GPU' ? 'CPU' : 'GPU'); // 인식이 이상하면 GPU ↔ CPU 전환
+  if (!onStart && key === 'm') { setBodyMode(false); enableMouseMode(); }                                    // 마우스 모드
+  if (!onStart && key === 'c') useCamera(video).then(() => setBodyMode(false)).catch(camErr);                 // 카메라(손 인식) 모드
+  if (!onStart && key === 'b') { if (input.bodyMode) setBodyMode(false); else useCamera(video).then(() => setBodyMode(true)).catch(camErr); } // 전신 모드
+  if (key === 'n') Music.toggle();
+  if (key === 'g' && input.mode === 'camera') setDelegate(cam.delegate === 'GPU' ? 'CPU' : 'GPU'); // 인식이 이상하면 GPU ↔ CPU 전환
 });
 
 // 게임 시작 화면에 '손 인식 게임 / 전신 인식 게임' 표시 + 방식이 바뀐 직후 큰 안내
@@ -322,7 +319,7 @@ function frame(now) {
     document.body.style.cursor = scene === start ? 'default' : 'none'; // 시작 화면에서만 마우스 커서 표시
     scene.update(dt); updateParticles(dt); p2 = performance.now();
     const t = now / 1000;
-    drawBg(ctx, t); scene.draw(ctx, t); drawParticles(ctx); drawBodyOverlay(ctx); drawFullscreenHint(ctx); drawBackGesture(ctx); drawModeBadge(ctx, dt); drawCursors(ctx); drawHitScreen(ctx, dt); drawPerf(ctx); p3 = performance.now();
+    drawBg(ctx, t); scene.draw(ctx, t); drawParticles(ctx); drawBodyOverlay(ctx); drawBackGesture(ctx); drawModeBadge(ctx, dt); drawCursors(ctx); drawHitScreen(ctx, dt); drawPerf(ctx); p3 = performance.now();
   } catch (e) { console.error(e); }
   perfRecord(now, raw, p1 - p0, p2 - p1, p3 - p2);
   requestAnimationFrame(frame);

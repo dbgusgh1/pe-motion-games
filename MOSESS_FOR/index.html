@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <title>MOSESS_FOR - 손으로 노는 게임 월드</title>
 <link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MOSESS_FOR">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/app_icon.png">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  canvas{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#0b1030}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;object-fit:contain;background:#0b1030}
   video{display:none}
   /* 로딩 화면: 페이지가 열리자마자 보이고, 그림을 다 불러오면 main.js가 서서히 없앰 */
   #loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:linear-gradient(#16215e,#3b1c6b);color:#fff;font-family:'Malgun Gothic',sans-serif;transition:opacity .5s}
@@ -21,12 +26,17 @@
   canvas{touch-action:none}
   #turn{display:none;position:fixed;left:0;right:0;top:8vh;z-index:5;text-align:center;color:#fff;font:700 20px/1.5 'Malgun Gothic',sans-serif;pointer-events:none}
   @media (orientation:portrait){#turn{display:block}}
+  #fs{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:6;min-height:44px;padding:0 16px;border:2px solid #ffffff66;border-radius:22px;background:rgba(8,12,40,.5);color:#fff;font:700 15px/1 'Malgun Gothic',sans-serif;opacity:.8;cursor:pointer;touch-action:manipulation}
+  #fs[hidden],#fsTip[hidden]{display:none}
+  #fsTip{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:7;width:min(86vw,560px);padding:14px 18px;border-radius:16px;background:rgba(8,12,40,.95);border:2px solid #ffd43b;color:#fff;font:700 16px/1.5 'Malgun Gothic',sans-serif;word-break:keep-all;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="loading"><div class="logo">MOSESS_FOR</div><div class="spin"></div><div class="msg" id="loadMsg">게임을 불러오는 중이에요...</div><div class="bar"><i id="loadBar"></i></div></div>
 <canvas id="c"></canvas>
 <div id="turn">휴대폰을 가로로 돌리면 크게 보여요</div>
+<button id="fs" type="button">⛶ 전체화면</button>
+<div id="fsTip" role="status" hidden></div>
 <video id="v" playsinline muted></video>
 <script type="module" src="main.js"></script>
 </body>
