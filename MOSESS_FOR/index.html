@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>MOSESS_FOR - 손으로 노는 게임 월드</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#0b1030}
+  video{display:none}
+  /* 로딩 화면: 페이지가 열리자마자 보이고, 그림을 다 불러오면 main.js가 서서히 없앰 */
+  #loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:linear-gradient(#16215e,#3b1c6b);color:#fff;font-family:'Malgun Gothic',sans-serif;transition:opacity .5s}
+  #loading.hide{opacity:0;pointer-events:none}
+  #loading .logo{font-size:min(12vw,110px);font-weight:900;letter-spacing:2px;text-shadow:0 6px 0 #0006}
+  #loading .spin{width:72px;height:72px;border:10px solid #ffffff33;border-top-color:#ffd43b;border-radius:50%;animation:sp 0.9s linear infinite}
+  #loading .msg{font-size:min(5vw,40px);font-weight:700}
+  #loading .bar{width:min(70vw,640px);height:18px;border-radius:9px;background:#ffffff26;overflow:hidden}
+  #loading .bar i{display:block;height:100%;width:0;background:#ffd43b;border-radius:9px;transition:width .2s}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="loading"><div class="logo">MOSESS_FOR</div><div class="spin"></div><div class="msg" id="loadMsg">게임을 불러오는 중이에요...</div><div class="bar"><i id="loadBar"></i></div></div>
+<canvas id="c"></canvas>
+<video id="v" playsinline muted></video>
+<script type="module" src="main.js"></script>
+</body>
+</html>
